@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Factory KPI Dashboard — ระบบติดตามสถานะเครื่องจักรและซ่อมบำรุง</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background-color: #f1f5f9; }
+    .card { background: white; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- Top Header -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Smart Factory KPI Dashboard</h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-300 mt-1">
+          ที่มาของข้อมูล: ระบบเซนเซอร์ IoT (PLC/SCADA) และฐานข้อมูลซ่อมบำรุง CMMS | ช่วงเวลา: <span class="text-amber-300 font-medium">1 มกราคม – 30 เมษายน 2569</span>
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="exportCSV()" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition shadow-sm cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          ส่งออกข้อมูล (CSV)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Filter & Search Bar -->
+    <section class="card p-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">ค้นหารหัส / ชื่อเครื่องจักร</label>
+          <input type="text" id="searchInput" oninput="applyFilters()" placeholder="เช่น MC-101 หรือ CNC" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">สายการผลิต</label>
+          <select id="lineFilter" onchange="applyFilters()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="ALL">ทั้งหมด (ทุกสายการผลิต)</option>
+            <option value="Line A - ขึ้นรูปโลหะ">Line A - ขึ้นรูปโลหะ</option>
+            <option value="Line B - ประกอบชิ้นส่วน">Line B - ประกอบชิ้นส่วน</option>
+            <option value="Line C - บรรจุภัณฑ์">Line C - บรรจุภัณฑ์</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">สถานะเครื่องจักร</label>
+          <select id="statusFilter" onchange="applyFilters()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="ALL">ทุกสถานะ</option>
+            <option value="ปกติ">ปกติ (Normal)</option>
+            <option value="เฝ้าระวัง">เฝ้าระวัง (Warning)</option>
+            <option value="ผิดปกติ">ผิดปกติ (Critical)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">ตั้งแต่วันที่</label>
+          <input type="date" id="startDate" value="2026-01-01" min="2026-01-01" max="2026-04-30" onchange="applyFilters()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">ถึงวันที่</label>
+          <input type="date" id="endDate" value="2026-04-30" min="2026-01-01" max="2026-04-30" onchange="applyFilters()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="card p-4 border-l-4 border-l-blue-600">
+        <p class="text-xs font-medium text-slate-500">จำนวนเครื่องจักรทั้งหมด</p>
+        <p id="kpiTotal" class="text-2xl font-bold text-slate-800 mt-1">0 เครื่อง</p>
+        <p class="text-xs text-slate-400 mt-1">ตามเงื่อนไขที่เลือก</p>
+      </div>
+      <div class="card p-4 border-l-4 border-l-rose-600">
+        <p class="text-xs font-medium text-slate-500">พบความผิดปกติ / เฝ้าระวัง</p>
+        <p id="kpiAbnormal" class="text-2xl font-bold text-rose-600 mt-1">0 เครื่อง</p>
+        <p id="kpiAbnormalSub" class="text-xs text-slate-400 mt-1">ต้องตรวจสอบเร่งด่วน</p>
+      </div>
+      <div class="card p-4 border-l-4 border-l-amber-500">
+        <p class="text-xs font-medium text-slate-500">อุณหภูมิเฉลี่ยเครื่องจักร</p>
+        <p id="kpiTemp" class="text-2xl font-bold text-slate-800 mt-1">0 °C</p>
+        <p class="text-xs text-slate-400 mt-1">เกณฑ์มาตรฐาน &le; 75 °C</p>
+      </div>
+      <div class="card p-4 border-l-4 border-l-emerald-600">
+        <p class="text-xs font-medium text-slate-500">ค่าใช้จ่ายซ่อมบำรุงรวม</p>
+        <p id="kpiCost" class="text-2xl font-bold text-slate-800 mt-1">฿0</p>
+        <p class="text-xs text-slate-400 mt-1">อะไหล่และค่าแรง</p>
+      </div>
+      <div class="card p-4 border-l-4 border-l-purple-600">
+        <p class="text-xs font-medium text-slate-500">เวลาหยุดเครื่องจักรสะสม</p>
+        <p id="kpiDowntime" class="text-2xl font-bold text-slate-800 mt-1">0 ชม.</p>
+        <p class="text-xs text-slate-400 mt-1">Downtime รวม</p>
+      </div>
+    </section>
+
+    <!-- Charts Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-slate-800">ค่าใช้จ่ายซ่อมบำรุงแยกตามสายการผลิต (บาท)</h2>
+          <span class="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">คลิกแท่งกราฟเพื่อกรอง</span>
+        </div>
+        <div class="h-64">
+          <canvas id="lineCostChart"></canvas>
+        </div>
+      </div>
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-slate-800">เวลาหยุดเครื่องจักรแยกตามสายการผลิต (ชั่วโมง)</h2>
+          <span class="text-xs text-slate-500">อัปเดตอัตโนมัติ</span>
+        </div>
+        <div class="h-64">
+          <canvas id="lineDowntimeChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Machine Table -->
+    <section class="card overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">รายการเครื่องจักรและสถานะล่าสุด</h2>
+          <p class="text-xs text-slate-500">คลิกที่แถวเครื่องจักรเพื่อเจาะดูรายละเอียดกราฟและประวัติซ่อมบำรุง</p>
+        </div>
+        <span id="tableCount" class="text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1 rounded-full">แสดง 0 รายการ</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <th class="py-3 px-4 font-semibold">รหัสเครื่องจักร</th>
+              <th class="py-3 px-4 font-semibold">ชื่อเครื่องจักร</th>
+              <th class="py-3 px-4 font-semibold">สายการผลิต</th>
+              <th class="py-3 px-4 font-semibold">สถานะ</th>
+              <th class="py-3 px-4 font-semibold text-right">อุณหภูมิ (°C)</th>
+              <th class="py-3 px-4 font-semibold text-right">ความสั่นสะเทือน (mm/s)</th>
+              <th class="py-3 px-4 font-semibold text-right">ค่าซ่อมบำรุง (บาท)</th>
+              <th class="py-3 px-4 font-semibold text-right">เวลาหยุดเครื่อง (ชม.)</th>
+            </tr>
+          </thead>
+          <tbody id="machineTableBody" class="divide-y divide-slate-100 text-sm">
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Drill-down Modal -->
+  <div id="detailModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden">
+      <div class="bg-slate-800 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 id="modalTitle" class="text-lg font-bold">รายละเอียดเครื่องจักร</h3>
+          <p id="modalSubtitle" class="text-xs text-slate-300"></p>
+        </div>
+        <button onclick="closeModal()" class="text-slate-300 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div class="bg-slate-50 p-3 rounded-lg border">
+            <p class="text-xs text-slate-500">อุณหภูมิล่าสุด</p>
+            <p id="mTemp" class="text-lg font-bold text-slate-800">-</p>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-lg border">
+            <p class="text-xs text-slate-500">ความสั่นสะเทือน</p>
+            <p id="mVib" class="text-lg font-bold text-slate-800">-</p>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-lg border">
+            <p class="text-xs text-slate-500">ค่าซ่อมบำรุง</p>
+            <p id="mCost" class="text-lg font-bold text-emerald-700">-</p>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-lg border">
+            <p class="text-xs text-slate-500">เวลาหยุดเครื่อง</p>
+            <p id="mDown" class="text-lg font-bold text-purple-700">-</p>
+          </div>
+        </div>
+        <div>
+          <h4 class="text-sm font-bold text-slate-700 mb-2">แนวโน้มอุณหภูมิรายเดือน (ม.ค. – เม.ย. 2569)</h4>
+          <div class="h-48">
+            <canvas id="modalTrendChart"></canvas>
+          </div>
+        </div>
+        <div>
+          <h4 class="text-sm font-bold text-slate-700 mb-2">บันทึกการซ่อมบำรุงล่าสุด (CMMS)</h4>
+          <p id="mNote" class="text-sm text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const machines = [
+      { id: "MC-101", name: "CNC Milling #1", line: "Line A - ขึ้นรูปโลหะ", status: "ปกติ", temp: 64.2, vib: 2.1, cost: 12500, downtime: 4.5, date: "2026-01-15", trend: [61, 62, 63, 64.2], note: "เปลี่ยนน้ำมันหล่อลื่นและตรวจเช็ค Spindle ตามรอบ PM (15 ม.ค. 2569)" },
+      { id: "MC-102", name: "Hydraulic Press #2", line: "Line A - ขึ้นรูปโลหะ", status: "ผิดปกติ", temp: 88.5, vib: 6.8, cost: 48000, downtime: 18.0, date: "2026-02-20", trend: [70, 76, 82, 88.5], note: "พบซีลกระบอกไฮดรอลิกรั่วและความร้อนสูงเกินเกณฑ์ ดำเนินการเปลี่ยนซีลและวาล์ว (20 ก.พ. 2569)" },
+      { id: "MC-103", name: "Laser Cutter #1", line: "Line A - ขึ้นรูปโลหะ", status: "ปกติ", temp: 59.0, vib: 1.4, cost: 8500, downtime: 2.0, date: "2026-03-05", trend: [58, 58.5, 59, 59], note: "ทำความสะอาดเลนส์และปรับตั้งศูนย์ลำแสง (5 มี.ค. 2569)" },
+      { id: "MC-201", name: "Robotic Arm #1", line: "Line B - ประกอบชิ้นส่วน", status: "เฝ้าระวัง", temp: 76.8, vib: 4.3, cost: 22000, downtime: 8.5, date: "2026-03-18", trend: [68, 71, 74, 76.8], note: "มอเตอร์แกนที่ 3 มีความสั่นสะเทือนสูงขึ้นเล็กน้อย นัดหมายเปลี่ยนตลับลูกปืน (18 มี.ค. 2569)" },
+      { id: "MC-202", name: "Auto Screwing #2", line: "Line B - ประกอบชิ้นส่วน", status: "ปกติ", temp: 62.1, vib: 1.9, cost: 6000, downtime: 1.5, date: "2026-01-28", trend: [60, 61, 61.5, 62.1], note: "ตรวจเช็คแรงบิดและระบบลมปกติ (28 ม.ค. 2569)" },
+      { id: "MC-203", name: "Ultrasonic Welder", line: "Line B - ประกอบชิ้นส่วน", status: "ผิดปกติ", temp: 84.0, vib: 5.9, cost: 35500, downtime: 14.0, date: "2026-04-02", trend: [69, 73, 79, 84], note: "หัวเชื่อมเกิดความร้อนสะสมสูง ต้องหยุดเครื่องเพื่อเปลี่ยน Transducer (2 เม.ย. 2569)" },
+      { id: "MC-301", name: "High-Speed Cartoner", line: "Line C - บรรจุภัณฑ์", status: "ปกติ", temp: 55.4, vib: 1.8, cost: 9200, downtime: 3.0, date: "2026-02-10", trend: [54, 55, 55.2, 55.4], note: "ปรับตั้งสายพานลำเลียงและเซนเซอร์ตรวจจับกล่อง (10 ก.พ. 2569)" },
+      { id: "MC-302", name: "Shrink Wrapper #1", line: "Line C - บรรจุภัณฑ์", status: "เฝ้าระวัง", temp: 78.2, vib: 3.7, cost: 18400, downtime: 6.5, date: "2026-04-14", trend: [72, 74, 76, 78.2], note: "ฮีตเตอร์ทำความร้อนทำงานหนักกว่าปกติ ตรวจสอบเทอร์โมคัปเปิล (14 เม.ย. 2569)" },
+      { id: "MC-303", name: "Palletizer Robot", line: "Line C - บรรจุภัณฑ์", status: "ปกติ", temp: 61.0, vib: 2.0, cost: 11000, downtime: 2.5, date: "2026-03-25", trend: [60, 60.5, 61, 61], note: "บำรุงรักษาตามรอบและอัปเดตเฟิร์มแวร์ PLC (25 มี.ค. 2569)" }
+    ];
+
+    let filteredMachines = [...machines];
+    let costChartInstance = null;
+    let downtimeChartInstance = null;
+    let modalChartInstance = null;
+
+    function applyFilters() {
+      const q = document.getElementById('searchInput').value.toLowerCase().trim();
+      const line = document.getElementById('lineFilter').value;
+      const status = document.getElementById('statusFilter').value;
+      const start = document.getElementById('startDate').value;
+      const end = document.getElementById('endDate').value;
+
+      filteredMachines = machines.filter(m => {
+        const matchQ = m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q);
+        const matchLine = line === 'ALL' || m.line === line;
+        const matchStatus = status === 'ALL' || m.status === status;
+        const matchDate = (!start || m.date >= start) && (!end || m.date <= end);
+        return matchQ && matchLine && matchStatus && matchDate;
+      });
+
+      renderKPIs();
+      renderTable();
+      renderCharts();
+    }
+
+    function renderKPIs() {
+      const total = filteredMachines.length;
+      const abnormal = filteredMachines.filter(m => m.status === 'ผิดปกติ' || m.status === 'เฝ้าระวัง').length;
+      const avgTemp = total ? (filteredMachines.reduce((s, m) => s + m.temp, 0) / total).toFixed(1) : 0;
+      const totalCost = filteredMachines.reduce((s, m) => s + m.cost, 0);
+      const totalDown = filteredMachines.reduce((s, m) => s + m.downtime, 0).toFixed(1);
+
+      document.getElementById('kpiTotal').textContent = `${total} เครื่อง`;
+      document.getElementById('kpiAbnormal').textContent = `${abnormal} เครื่อง`;
+      document.getElementById('kpiTemp').textContent = `${avgTemp} °C`;
+      document.getElementById('kpiCost').textContent = `฿${totalCost.toLocaleString()}`;
+      document.getElementById('kpiDowntime').textContent = `${totalDown} ชม.`;
+    }
+
+    function getStatusBadge(status) {
+      if (status === 'ปกติ') return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">ปกติ</span>';
+      if (status === 'เฝ้าระวัง') return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">เฝ้าระวัง</span>';
+      return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">ผิดปกติ</span>';
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('machineTableBody');
+      document.getElementById('tableCount').textContent = `แสดง ${filteredMachines.length} รายการ`;
+
+      if (filteredMachines.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">ไม่พบข้อมูลเครื่องจักรตามเงื่อนไขที่เลือก</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filteredMachines.map(m => `
+        <tr onclick="openModal('${m.id}')" class="hover:bg-blue-50/60 cursor-pointer transition">
+          <td class="py-3 px-4 font-bold text-blue-700">${m.id}</td>
+          <td class="py-3 px-4 font-medium text-slate-800">${m.name}</td>
+          <td class="py-3 px-4 text-slate-600">${m.line}</td>
+          <td class="py-3 px-4">${getStatusBadge(m.status)}</td>
+          <td class="py-3 px-4 text-right font-medium ${m.temp > 75 ? 'text-rose-600 font-bold' : ''}">${m.temp.toFixed(1)}</td>
+          <td class="py-3 px-4 text-right ${m.vib > 4 ? 'text-amber-600 font-bold' : ''}">${m.vib.toFixed(1)}</td>
+          <td class="py-3 px-4 text-right">${m.cost.toLocaleString()}</td>
+          <td class="py-3 px-4 text-right">${m.downtime.toFixed(1)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderCharts() {
+      const lines = ["Line A - ขึ้นรูปโลหะ", "Line B - ประกอบชิ้นส่วน", "Line C - บรรจุภัณฑ์"];
+      const costByLine = lines.map(l => filteredMachines.filter(m => m.line === l).reduce((s, m) => s + m.cost, 0));
+      const downByLine = lines.map(l => filteredMachines.filter(m => m.line === l).reduce((s, m) => s + m.downtime, 0));
+
+      if (costChartInstance) costChartInstance.destroy();
+      costChartInstance = new Chart(document.getElementById('lineCostChart'), {
+        type: 'bar',
+        data: {
+          labels: ['Line A', 'Line B', 'Line C'],
+          datasets: [{ label: 'ค่าใช้จ่าย (บาท)', data: costByLine, backgroundColor: ['#3b82f6', '#10b981', '#f59e0b'], borderRadius: 6 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (e, elements) => {
+            if (elements.length > 0) {
+              const idx = elements[0].index;
+              const select = document.getElementById('lineFilter');
+              select.value = select.value === lines[idx] ? 'ALL' : lines[idx];
+              applyFilters();
+            }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      if (downtimeChartInstance) downtimeChartInstance.destroy();
+      downtimeChartInstance = new Chart(document.getElementById('lineDowntimeChart'), {
+        type: 'bar',
+        data: {
+          labels: ['Line A', 'Line B', 'Line C'],
+          datasets: [{ label: 'เวลาหยุดเครื่อง (ชม.)', data: downByLine, backgroundColor: ['#8b5cf6', '#ec4899', '#06b6d4'], borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+    }
+
+    function openModal(id) {
+      const m = machines.find(x => x.id === id);
+      if (!m) return;
+      document.getElementById('modalTitle').textContent = `${m.id} — ${m.name}`;
+      document.getElementById('modalSubtitle').textContent = `${m.line} | สถานะ: ${m.status}`;
+      document.getElementById('mTemp').textContent = `${m.temp} °C`;
+      document.getElementById('mVib').textContent = `${m.vib} mm/s`;
+      document.getElementById('mCost').textContent = `฿${m.cost.toLocaleString()}`;
+      document.getElementById('mDown').textContent = `${m.downtime} ชม.`;
+      document.getElementById('mNote').textContent = m.note;
+
+      document.getElementById('detailModal').classList.remove('hidden');
+      document.getElementById('detailModal').classList.add('flex');
+
+      if (modalChartInstance) modalChartInstance.destroy();
+      modalChartInstance = new Chart(document.getElementById('modalTrendChart'), {
+        type: 'line',
+        data: {
+          labels: ['ม.ค. 69', 'ก.พ. 69', 'มี.ค. 69', 'เม.ย. 69'],
+          datasets: [{ label: 'อุณหภูมิ (°C)', data: m.trend, borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)', fill: true, tension: 0.3 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function closeModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+      document.getElementById('detailModal').classList.remove('flex');
+    }
+
+    function exportCSV() {
+      const headers = ['รหัสเครื่องจักร', 'ชื่อเครื่องจักร', 'สายการผลิต', 'สถานะ', 'อุณหภูมิ(C)', 'ความสั่นสะเทือน(mm/s)', 'ค่าซ่อมบำรุง(บาท)', 'เวลาหยุดเครื่อง(ชม.)', 'วันที่อัปเดต'];
+      const rows = filteredMachines.map(m => [m.id, m.name, m.line, m.status, m.temp, m.vib, m.cost, m.downtime, m.date]);
+      const csvContent = "\uFEFF" + [headers, ...rows].map(e => e.join(",")).join("\n");
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "smart_factory_kpi_2569.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    applyFilters();
+  </script>
+</body>
+</html>
